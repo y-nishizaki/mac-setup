@@ -175,3 +175,58 @@ teardown() {
     run parse_args --does-not-exist
     [ "$status" -eq 1 ]
 }
+
+# --- configure_ssh_pq_kex ---
+# git/SSH の鍵交換を耐量子（mlkem768x25519）にする設定を ~/.ssh/config の Host * に足す（T2526）
+
+@test "configure_ssh_pq_kex creates config with the PQ kex first and X25519 last" {
+    HOME="${TMPDIR_TEST}/home"
+    mkdir -p "$HOME"
+    run configure_ssh_pq_kex
+    [ "$status" -eq 0 ]
+    grep -q '^Host \*$' "$HOME/.ssh/config"
+    line="$(grep '^    KexAlgorithms ' "$HOME/.ssh/config")"
+    [ "$line" = "    KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256" ]
+    [ "$(stat -f '%Lp' "$HOME/.ssh/config" 2>/dev/null || stat -c '%a' "$HOME/.ssh/config")" = "600" ]
+}
+
+@test "configure_ssh_pq_kex keeps existing config and is idempotent" {
+    HOME="${TMPDIR_TEST}/home"
+    mkdir -p "$HOME/.ssh"
+    printf 'Host github.com\n    ServerAliveInterval 30\n' > "$HOME/.ssh/config"
+    run configure_ssh_pq_kex
+    [ "$status" -eq 0 ]
+    run configure_ssh_pq_kex
+    [ "$status" -eq 0 ]
+    grep -q '^Host github.com$' "$HOME/.ssh/config"
+    grep -q 'ServerAliveInterval 30' "$HOME/.ssh/config"
+    [ "$(grep -c 'KexAlgorithms' "$HOME/.ssh/config")" -eq 1 ]
+}
+
+@test "configure_ssh_pq_kex leaves a user-chosen KexAlgorithms alone" {
+    HOME="${TMPDIR_TEST}/home"
+    mkdir -p "$HOME/.ssh"
+    printf 'Host *\n    KexAlgorithms curve25519-sha256\n' > "$HOME/.ssh/config"
+    run configure_ssh_pq_kex
+    [ "$status" -eq 0 ]
+    [ "$(grep -c 'KexAlgorithms' "$HOME/.ssh/config")" -eq 1 ]
+    grep -q 'KexAlgorithms curve25519-sha256$' "$HOME/.ssh/config"
+}
+
+@test "configure_ssh_pq_kex writes nothing in dry-run" {
+    HOME="${TMPDIR_TEST}/home"
+    mkdir -p "$HOME"
+    DRY_RUN=true
+    run configure_ssh_pq_kex
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/.ssh/config" ]
+}
+
+@test "generate_ssh_key sets the PQ kex even when the key already exists" {
+    HOME="${TMPDIR_TEST}/home"
+    mkdir -p "$HOME/.ssh"
+    : > "$HOME/.ssh/id_ed25519"
+    run generate_ssh_key
+    [ "$status" -eq 0 ]
+    grep -q 'KexAlgorithms mlkem768x25519-sha256' "$HOME/.ssh/config"
+}

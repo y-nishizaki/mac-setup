@@ -1220,6 +1220,28 @@ EOF
     else
         info "SSH鍵は既に存在します ✓"
     fi
+
+    configure_ssh_pq_kex
+}
+
+# git/SSH の鍵交換を耐量子（ML-KEM 768 + X25519 のハイブリッド）にする。
+# 第 1 希望に mlkem768x25519-sha256、相手が非対応なら X25519 へ戻る（楕円曲線 P-256 は外す）。
+# 利用者が KexAlgorithms を自分で決めていれば触らない。
+SSH_PQ_KEX="mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256"
+configure_ssh_pq_kex() {
+    [ "$DRY_RUN" = true ] && return 0
+
+    local config="$HOME/.ssh/config"
+    mkdir -p "$HOME/.ssh"
+    chmod 700 "$HOME/.ssh"
+    if [ -f "$config" ] && grep -qi '^[[:space:]]*KexAlgorithms[[:space:]]' "$config"; then
+        info "KexAlgorithms は設定済みです ✓"
+        return 0
+    fi
+
+    printf '\nHost *\n    KexAlgorithms %s\n' "$SSH_PQ_KEX" >> "$config"
+    chmod 600 "$config"
+    info "SSH の鍵交換を耐量子にしました（$SSH_PQ_KEX）"
 }
 
 # 設定・環境構築メニュー
