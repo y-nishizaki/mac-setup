@@ -1137,6 +1137,7 @@ configure_macos_settings() {
         info "スクリーンショット設定を調整中..."
         defaults write com.apple.screencapture type -string "png"            # PNG形式で保存
         defaults write com.apple.screencapture disable-shadow -bool true     # 影を無効化
+        defaults write com.apple.screencapture show-thumbnail -bool false    # サムネイルを出さず、すぐ保存先に入れる
         
         # スクリーンショット保存場所の選択
         echo ""
